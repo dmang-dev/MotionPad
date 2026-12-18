@@ -17,3 +17,6 @@ jobs:
 
       - name: Build
         run: dotnet build MotionPad.sln -c Release
+
+      - name: Test
+        run: dotnet test MotionPad.sln -c Release --no-build
