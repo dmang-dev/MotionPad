@@ -545,6 +545,8 @@ namespace NintrollerLib
         // Recieve Data from reading the stream
         private void RecieveDataAsync (IAsyncResult data)
         {
+            // This runs as a thread-pool callback: an exception escaping it would terminate the
+            // whole process, so nothing may leave this method.
             try
             {
                 // Convert the result
@@ -553,9 +555,18 @@ namespace NintrollerLib
                 // Must be called for each BeginRead()
                 _stream.EndRead(data);
 
-                RawUpdate?.Invoke(result);
+                try
+                {
+                    RawUpdate?.Invoke(result);
 
-                ParseReport(result);
+                    ParseReport(result);
+                }
+                catch (Exception ex)
+                {
+                    // A malformed report (or a report that does not match the current controller
+                    // type) is dropped; keep reading the next one.
+                    Log("Report handling failed: " + ex.Message);
+                }
 
                 // start another read if we are still to be reading
                 if (_reading)
@@ -570,11 +581,22 @@ namespace NintrollerLib
             catch (IOException e)
             {
                 Log("IO Error, is the device not connected?");
-                if (_reading || _connected)
+                try
                 {
-                    StopReading();
-                    Disconnected?.Invoke(this, new DisconnectedEventArgs(e));
+                    if (_reading || _connected)
+                    {
+                        StopReading();
+                        Disconnected?.Invoke(this, new DisconnectedEventArgs(e));
+                    }
                 }
+                catch (Exception ex)
+                {
+                    Log("Disconnect handling failed: " + ex.Message);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("Read failed: " + ex.Message);
             }
         }
 

@@ -99,11 +99,17 @@ namespace MotionPad
                 return false;
             }
 
+            // Profiles come from user files; make them safe to apply before anyone uses them.
+            (output as AssignmentProfile)?.Sanitize();
+
             return true;
         }
 
         /// <summary>Set by "--dummy-devices": lists simulated controllers (see DummyWindow) for testing without hardware.</summary>
         public static bool UseDummyDevices { get; private set; }
+
+        // Held for the app's lifetime; see the single-instance check in Application_Startup.
+        private static System.Threading.Mutex _singleInstance;
 
         private void Application_Startup(object sender, StartupEventArgs e)
         {
@@ -135,15 +141,35 @@ namespace MotionPad
 
             Shared.Globalization.SetSelectedLanguage(AppPrefs.Instance.language);
 
+            // Only one MotionPad may run: a second copy would read the same controllers and send
+            // every input twice.
+            _singleInstance = new System.Threading.Mutex(true, @"Local\MotionPad.SingleInstance", out bool isFirstInstance);
+            if (!isFirstInstance)
+            {
+                MessageBox.Show(Shared.Globalization.Translate("Notice_Already_Running"), "MotionPad",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
+
             // Attempt to cleanup any lingering virtual devices if there's a crash.
             AppDomain.CurrentDomain.UnhandledException += (s, args) =>
             {
-                XInputDirector.Access.DisconnectAll();
+                ReleaseOutputs();
             };
         }
 
         private void Application_Exit(object sender, ExitEventArgs e)
         {
+            ReleaseOutputs();
+        }
+
+        // Lets go of every key and mouse button held by a controller and unplugs the virtual
+        // Xbox controllers, so nothing stays pressed after MotionPad closes.
+        private static void ReleaseOutputs()
+        {
+            try { KeyboardDirector.Access.Release(); } catch { }
+            try { MouseDirector.Access.Release(); } catch { }
             XInputDirector.Access.DisconnectAll();
         }
     }

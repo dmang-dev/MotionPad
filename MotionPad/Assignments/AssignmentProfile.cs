@@ -69,14 +69,73 @@ namespace MotionPad
             }
         }
 
+        /// <summary>
+        /// Repairs a profile read from a file so that it cannot crash the app: profiles are user
+        /// files (possibly downloaded), and their values are used directly as array indexes.
+        /// Missing lists become empty, the rumble settings get exactly 4 entries, and
+        /// assignments with out-of-range values are dropped by <see cref="AddAssignments"/>.
+        /// </summary>
+        public void Sanitize()
+        {
+            MainAssignments ??= new List<AssignmentPair>();
+            RedAssignments ??= new List<AssignmentPair>();
+            BlueAssignments ??= new List<AssignmentPair>();
+            GreenAssignments ??= new List<AssignmentPair>();
+
+            var rumble = new bool[4];
+            if (RumbleDevices != null)
+            {
+                for (int i = 0; i < rumble.Length && i < RumbleDevices.Length; i++)
+                    rumble[i] = RumbleDevices[i];
+            }
+            RumbleDevices = rumble;
+
+            SubProfile?.Sanitize();
+        }
+
+        private static bool IsValidShiftState(ShiftState state)
+        {
+            return (int)state >= 0 && (int)state < ShiftAssignment.SHIFT_STATE_COUNT;
+        }
+
+        // False for assignments whose values would index outside the virtual controller or
+        // shift state arrays; such entries can only come from a damaged or hand-edited file.
+        private static bool IsUsable(IAssignment assignment)
+        {
+            switch (assignment)
+            {
+                case null:
+                    return false;
+
+                case XInputButtonAssignment xButton:
+                    return (int)xButton.Device >= (int)XInputDirector.XInput_Device.Device_A
+                        && (int)xButton.Device <= (int)XInputDirector.XInput_Device.Device_D;
+
+                case ShiftAssignment shift:
+                    if (!IsValidShiftState(shift.TargetState)) return false;
+                    shift.ToggleStates = (shift.ToggleStates ?? new List<ShiftState>()).FindAll(IsValidShiftState);
+                    if (shift.Toggles && shift.ToggleStates.Count == 0) shift.Toggles = false;
+                    return true;
+
+                default:
+                    return true;
+            }
+        }
+
         private void AddAssignments(Dictionary<string, AssignmentCollection> mapping, List<AssignmentPair> assignmentPairs, IDeviceControl device = null)
         {
+            if (assignmentPairs == null) return;
+
             foreach (var pair in assignmentPairs)
             {
-                var collection = pair.GetCollection();
+                if (pair == null || string.IsNullOrEmpty(pair.input) || pair.collection == null) continue;
 
-                foreach (var assignment in collection)
+                var collection = new AssignmentCollection();
+
+                foreach (var assignment in pair.GetCollection())
                 {
+                    if (!IsUsable(assignment)) continue;
+
                     if (assignment is ShiftAssignment)
                     {
                         (assignment as ShiftAssignment).SetControl(device);
@@ -85,9 +144,12 @@ namespace MotionPad
                     {
                         rAssignment.SetCallback(device.AddRumble);
                     }
+
+                    collection.Add(assignment);
                 }
 
-                mapping.Add(pair.input, pair.GetCollection());
+                // An input listed twice keeps its last entry (Add would throw).
+                mapping[pair.input] = collection;
             }
         }
     }
@@ -160,6 +222,8 @@ namespace MotionPad
 
             foreach (var c in collection)
             {
+                if (c == null) continue;
+
                 switch (c.type)
                 {
                     case AssignmentType.Keyboard:    result.Add(c.keyboardAssignment); break;

@@ -230,11 +230,14 @@ namespace Shared.Windows
 
         [DllImport("irprops.cpl", SetLastError = true)]
         public static extern bool BluetoothFindNextRadio(
-            ref IntPtr hFind, 
+            IntPtr hFind,
             out IntPtr phRadio);
 
         [DllImport("irprops.cpl", SetLastError = true)]
         public static extern bool BluetoothFindRadioClose(IntPtr hFind);
+
+        [DllImport("irprops.cpl", SetLastError = true)]
+        public static extern bool BluetoothFindDeviceClose(IntPtr hFind);
 
         [DllImport("irprops.cpl", SetLastError = true)]
         public static extern IntPtr BluetoothFindFirstDevice(

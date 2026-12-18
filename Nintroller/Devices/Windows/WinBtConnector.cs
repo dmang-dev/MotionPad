@@ -49,11 +49,15 @@ namespace Shared.Windows
                 if (radioHandle != IntPtr.Zero)
                     btRadios.Add(radioHandle);
 
-                additionalRadios = NativeImports.BluetoothFindNextRadio(ref foundHandle, out radioHandle);
-            } 
+                additionalRadios = foundHandle != IntPtr.Zero
+                    && NativeImports.BluetoothFindNextRadio(foundHandle, out radioHandle);
+            }
             while (additionalRadios);
 
-            NativeImports.BluetoothFindRadioClose(foundHandle);
+            if (foundHandle != IntPtr.Zero)
+            {
+                NativeImports.BluetoothFindRadioClose(foundHandle);
+            }
 
             if (btRadios.Count > 0)
             {
@@ -208,6 +212,8 @@ namespace Shared.Windows
                                     }
                                 }
                                 while (NativeImports.BluetoothFindNextDevice(found, ref deviceInfo));
+
+                                NativeImports.BluetoothFindDeviceClose(found);
                             }
                         }
                         else
@@ -228,9 +234,9 @@ namespace Shared.Windows
                 _updateCallback?.Invoke(StatusUpdate.NoRadios, string.Empty);
             }
 
-            new AsyncCallback(result => {
-                _completeCallback?.Invoke();
-            }).BeginInvoke(null, null, this);
+            // Delegate.BeginInvoke is not supported on .NET Core/.NET 5+ (it throws), which left
+            // the sync page spinning forever. Sync already runs on its own task, so call directly.
+            _completeCallback?.Invoke();
         }
 
         public enum ConnectType : byte

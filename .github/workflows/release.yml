@@ -1,17 +1,30 @@
 name: Release
 
-# Push a tag like v0.1.0 (final) or v0.1.0-rc1 (pre-release) to build the installer
-# and publish it as a GitHub Release. The base version must match Directory.Build.props.
+# Builds the installer and publishes it as a GitHub Release.
+#  - Push a tag like v0.1.1 (final) or v0.1.1-rc1 (pre-release), or
+#  - run it by hand from the Actions tab ("Run workflow") and enter the tag; the tag is then
+#    created on the commit the workflow runs on.
+# The base version (before any "-suffix") must match <Version> in Directory.Build.props.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag, e.g. v0.1.1 or v0.1.1-rc1 (must match the version in Directory.Build.props)'
+        required: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v5
 
@@ -22,11 +35,14 @@ jobs:
       - name: Check that the tag matches the project version
         shell: pwsh
         run: |
-          $tag = '${{ github.ref_name }}'.TrimStart('v')
-          $base = ($tag -split '-')[0]
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw "Tag '$env:TAG' is not like v1.2.3 or v1.2.3-rc1" }
+          $base = ($env:TAG.TrimStart('v') -split '-')[0]
           $xml = [xml](Get-Content Directory.Build.props)
           $version = $xml.Project.PropertyGroup.Version
-          if ($base -ne $version) { throw "Tag '$tag' does not match Version '$version' in Directory.Build.props" }
+          if ($base -ne $version) { throw "Tag '$env:TAG' does not match Version '$version' in Directory.Build.props" }
+
+      - name: Test
+        run: dotnet test MotionPad.sln -c Release
 
       - name: Install Inno Setup if missing
         shell: pwsh
@@ -38,19 +54,27 @@ jobs:
         shell: pwsh
         run: ./Installers/build_installer.ps1
 
+      - name: Write checksum
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem Installers/build/*_setup.exe | Select-Object -First 1
+          $hash = (Get-FileHash $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash *$($setup.Name)" | Out-File -Encoding ascii -NoNewline "$($setup.FullName).sha256"
+          "Installer SHA-256: $hash" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+
       - name: Create GitHub release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $setup = Get-ChildItem Installers/build/*_setup.exe | Select-Object -First 1
-          $extra = @()
-          if ('${{ github.ref_name }}' -match '-') { $extra += '--prerelease' }
+          $extra = @('--target', '${{ github.sha }}')
+          if ($env:TAG -match '-') { $extra += '--prerelease' }
           $notes = @"
-          Install with $($setup.Name). It installs MotionPad and, if needed, the ViGEmBus driver (separate consent).
+          Download **$($setup.Name)** below and run it. It installs MotionPad and, if needed, the ViGEmBus driver (separate consent). ``$($setup.Name).sha256`` holds its SHA-256 checksum.
 
           - Only Wiimote + MotionPlus + Nunchuk is tested on hardware. Other controllers are supported as inherited from WiinUPro.
-          - The setup is not code-signed, so Windows SmartScreen / Smart App Control may warn or block it.
+          - The setup is not code-signed, so Windows SmartScreen may warn ("More info" > "Run anyway") and Smart App Control may block it.
           - ViGEmBus is no longer maintained upstream (final release 1.22.0).
           "@
-          gh release create '${{ github.ref_name }}' $setup.FullName --title 'MotionPad ${{ github.ref_name }}' --generate-notes --notes "$notes" @extra
+          gh release create $env:TAG $setup.FullName "$($setup.FullName).sha256" --title "MotionPad $env:TAG" --generate-notes --notes "$notes" @extra

@@ -218,6 +218,13 @@ namespace MotionPad
             StopIdleWatch();
             _nintroller.StopReading();
 
+            // Keys or mouse buttons held through this controller would otherwise stay pressed
+            // system-wide (e.g. the battery dies while a button mapped to W is held).
+            // Like ChangeState, this releases them for all controllers: a key held on another
+            // controller at that moment needs to be pressed again.
+            KeyboardDirector.Access.Release();
+            MouseDirector.Access.Release();
+
             _nintroller.StateUpdate -= _nintroller_StateUpdate;
             _nintroller.ExtensionChange -= _nintroller_ExtensionChange;
             _nintroller.LowBattery -= _nintroller_LowBattery;
@@ -524,7 +531,8 @@ namespace MotionPad
                 // Reads rumble device settings
                 for (byte i = 0; i < 4; i++)
                 {
-                    if (loadedProfile.RumbleDevices[i])
+                    // Only subscribe once; re-loading a profile used to add the handler again.
+                    if (loadedProfile.RumbleDevices[i] && !_rumbleSubscriptions[i])
                     {
                         XInputDirector.Access.SubscribeToRumble((XInputDirector.XInput_Device)(i + 1), ApplyRumble);
                     }
@@ -887,7 +895,7 @@ namespace MotionPad
             {
                 for (byte i = 0; i < 4; i++)
                 {
-                    if (page.Result[i])
+                    if (page.Result[i] && !_rumbleSubscriptions[i])
                     {
                         XInputDirector.Access.SubscribeToRumble((XInputDirector.XInput_Device)(i + 1), ApplyRumble);
                     }

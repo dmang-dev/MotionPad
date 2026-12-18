@@ -336,16 +336,20 @@ namespace NintrollerLib
 
         private void AccumulateBaseline(bool allAxesSlow)
         {
-            if (_baseline == null)
+            // Recenter() may clear _baseline from the UI thread at any moment, so work on a local
+            // reference instead of re-reading the field.
+            var baseline = _baseline;
+            if (baseline == null)
             {
-                _baseline = new GyroBaseline();
+                baseline = new GyroBaseline();
+                _baseline = baseline;
             }
 
-            if (_baseline.Add(rawYaw, rawRoll, rawPitch, allAxesSlow))
+            if (baseline.Add(rawYaw, rawRoll, rawPitch, allAxesSlow))
             {
-                zeroYaw = _baseline.ZeroYaw;
-                zeroRoll = _baseline.ZeroRoll;
-                zeroPitch = _baseline.ZeroPitch;
+                zeroYaw = baseline.ZeroYaw;
+                zeroRoll = baseline.ZeroRoll;
+                zeroPitch = baseline.ZeroPitch;
                 _zeroed = true;
                 _baseline = null;
             }

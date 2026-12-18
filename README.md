@@ -87,6 +87,7 @@ Requirements: the .NET 10 SDK; for the setup also Inno Setup 6
 
 ```
 dotnet build MotionPad.sln -c Release
+dotnet test MotionPad.sln -c Release --no-build
 powershell -ExecutionPolicy Bypass -File Installers\build_installer.ps1
 ```
 
@@ -105,6 +106,7 @@ pressing buttons and moving sticks. Xbox output and real Bluetooth input are not
 | `Nintroller/` | Controller protocol library: report parsing, extensions, calibration, MotionPlus; device connection (`Devices/`: Bluetooth and USB streams, pairing) |
 | `MotionPad/` | The app: UI (`Views/`, `Controls/`, `Windows/`), input assignments, output (`Directors/`: Xbox via ViGEm, keyboard, mouse), keyboard/mouse input (`Input/`), translations (`lang.json`) |
 | `Installers/` | Inno Setup script, build script, bundled ViGEmBus installer |
+| `Tests/` | xUnit tests: malformed controller reports and damaged `.wup` profiles must not crash the app |
 
 ### Translations
 

@@ -41,7 +41,7 @@ namespace MotionPad
         private int _turboRate = 200;
         private float _threashold = 0.1f;
         private bool _lastState = false;
-        private int _lastApplied = 0;
+        private long _lastApplied = 0;
 
         public KeyboardAssignment() { }
 
@@ -66,12 +66,8 @@ namespace MotionPad
                     return;
                 }
 
-                int now = DateTime.Now.Millisecond;
-
-                if (_lastApplied > now)
-                {
-                    _lastApplied = _lastApplied + TurboRate - 1000;
-                }
+                // Milliseconds since boot; DateTime.Now.Millisecond only runs 0-999 and broke rates >= 1s.
+                long now = Environment.TickCount64;
 
                 if (now > _lastApplied + TurboRate)
                 {

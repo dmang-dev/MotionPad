@@ -14,6 +14,8 @@ namespace MotionPad
         }
         #endregion
 
+        // Shared by every controller's reading thread and the UI thread.
+        private readonly object _lock = new object();
         private List<VirtualKeyCode> _pressedKeys;
 
         public KeyboardDirector()
@@ -23,19 +25,25 @@ namespace MotionPad
 
         public void KeyDown(VirtualKeyCode code)
         {
-            if (!_pressedKeys.Contains(code))
+            lock (_lock)
             {
-                Keyboard.KeyDown((uint)code);
-                _pressedKeys.Add(code);
+                if (!_pressedKeys.Contains(code))
+                {
+                    Keyboard.KeyDown((uint)code);
+                    _pressedKeys.Add(code);
+                }
             }
         }
 
         public void KeyUp(VirtualKeyCode code)
         {
-            if (_pressedKeys.Contains(code))
+            lock (_lock)
             {
-                Keyboard.KeyUp((uint)code);
-                _pressedKeys.Remove(code);
+                if (_pressedKeys.Contains(code))
+                {
+                    Keyboard.KeyUp((uint)code);
+                    _pressedKeys.Remove(code);
+                }
             }
         }
 
@@ -51,12 +59,15 @@ namespace MotionPad
 
         public void Release()
         {
-            foreach (var key in _pressedKeys.ToArray())
+            lock (_lock)
             {
-                Keyboard.KeyUp((uint)key);
-            }
+                foreach (var key in _pressedKeys.ToArray())
+                {
+                    Keyboard.KeyUp((uint)key);
+                }
 
-            _pressedKeys.Clear();
+                _pressedKeys.Clear();
+            }
         }
     }
 }

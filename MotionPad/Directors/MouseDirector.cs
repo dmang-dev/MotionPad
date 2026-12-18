@@ -17,6 +17,8 @@ namespace MotionPad
         }
         #endregion  
 
+        // Shared by every controller's reading thread and the UI thread.
+        private readonly object _lock = new object();
         private List<Mouse.MouseKeys> _pressedButtons;
         private Rectangle _screenResolution;
 
@@ -36,19 +38,25 @@ namespace MotionPad
 
         public void MouseButtonDown(Mouse.MouseKeys code)
         {
-            if (!_pressedButtons.Contains(code))
+            lock (_lock)
             {
-                Mouse.ButtonDown(code);
-                _pressedButtons.Add(code);
+                if (!_pressedButtons.Contains(code))
+                {
+                    Mouse.ButtonDown(code);
+                    _pressedButtons.Add(code);
+                }
             }
         }
 
         public void MouseButtonUp(Mouse.MouseKeys code)
         {
-            if (_pressedButtons.Contains(code))
+            lock (_lock)
             {
-                Mouse.ButtonUp(code);
-                _pressedButtons.Remove(code);
+                if (_pressedButtons.Contains(code))
+                {
+                    Mouse.ButtonUp(code);
+                    _pressedButtons.Remove(code);
+                }
             }
         }
 
@@ -85,9 +93,16 @@ namespace MotionPad
         
         public void Release()
         {
-            foreach (var btn in _pressedButtons.ToArray())
+            lock (_lock)
             {
-                Mouse.ButtonUp(btn);
+                foreach (var btn in _pressedButtons.ToArray())
+                {
+                    Mouse.ButtonUp(btn);
+                }
+
+                // Without this, a button released here could never be pressed again (the
+                // Contains check in MouseButtonDown would skip it).
+                _pressedButtons.Clear();
             }
         }
     }
