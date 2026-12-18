@@ -129,8 +129,10 @@ var
 begin
   sUnInstPath := ExpandConstant('Software\Microsoft\Windows\CurrentVersion\Uninstall\{#emit SetupSetting("AppId")}_is1');
   sUnInstallString := '';
-  if not RegQueryStringValue(HKLM, sUnInstPath, 'UninstallString', sUnInstallString) then
-    RegQueryStringValue(HKCU, sUnInstPath, 'UninstallString', sUnInstallString);
+  // HKLM only: this setup always installs per machine (PrivilegesRequired=admin), and it runs
+  // the uninstaller found here elevated. HKCU is writable by any program the user runs, so
+  // reading it would let one get a command of its choice run with admin rights.
+  RegQueryStringValue(HKLM, sUnInstPath, 'UninstallString', sUnInstallString);
   Result := sUnInstallString;
 end;
 
