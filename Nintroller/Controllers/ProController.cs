@@ -32,7 +32,9 @@ namespace NintrollerLib
         {
             int offset = Utils.GetExtensionOffset((InputReport)data[0]);
 
-            if (offset > 0)
+            // The Pro Controller's data is 11 bytes; report types that put the extension data
+            // further back (e.g. 0x36/0x37) do not have room for it in a 22-byte report.
+            if (offset > 0 && offset + 11 <= data.Length)
             {
                 // Buttons
                 A = (data[offset + 9] & 0x10) == 0;
